@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 KEYS = ("tin", "ai", "toan")
+INTRO_SECONDS = 3.5
+OUTRO_SECONDS = 3.5
 labels = ["Tin học", "Trí tuệ nhân tạo", "Toán học"]
 inks = ["#c9bcff", "#84f2eb", "#ffce94"]
 ICONS = set(
@@ -476,15 +478,14 @@ def head(m, w, h, profile):
         0,
     )
     art += star(-104, 74, 0.91, "#eeffff")
-    b = sky + group(
-        animated(art, "bob", 9, -3),
-        "translate(414 208) scale(.56)" if m else "translate(765 120) scale(.84)",
-    )
+    b = sky
     b += rec(0, hero_height - 242, w, 242, "url(#shade)")
     defs += grad("vignette", ["0c0b22:0", "0c0b22:.75", "0c0b22:1", "0c0b22:1"])
     b += rec(0, 254 if m else 205, w, 280, "url(#vignette)") + rec(
         0, 530 if m else 480, w, h - 450, "#0c0b22"
     )
+    background = b
+    b = ""
     x = 30 if m else 48
     b += charts(x, 57, "#a5e7ff") + txt(
         x + 37,
@@ -517,7 +518,7 @@ def head(m, w, h, profile):
         b += txt(x + 120, y, "Rating cao nhất", 21, "#c6c9e6") + txt(
             x + 282, y + 2, str(profile["peak"]), 27, "white", 700, mono
         )
-    body = rec(0, 0, w, h, "#0c0b22") + b
+    body = rec(0, 0, w, h, "#0c0b22") + background
     body += group(circ(0, 0, 410, "url(#ocean)", 0.23), f"translate(0 {h - 260})")
     body += group(circ(0, 0, 390, "url(#nebula)", 0.18), f"translate({w} {h - 165})")
     rng = Random(287)
@@ -529,7 +530,15 @@ def head(m, w, h, profile):
             "#b7c3ff",
             rng.choice([0.22, 0.28, 0.39]),
         )
-    return defs, body
+    extra, scenes = bookends(profile, m, w, h)
+    body += scenes
+    body += group(
+        animated(art, "bob", 9, -3),
+        "translate(414 208) scale(.56)" if m else "translate(765 120) scale(.84)",
+        'class="traveller"',
+    )
+    body += group(b, ex='class="identity"')
+    return defs + extra, body
 
 
 def symbol(k, c):
@@ -708,8 +717,277 @@ def pages(profile):
     return plan
 
 
-def style(plan):
-    total = sum(duration for _, _, duration in plan)
+def bookends(profile, mobile, w, h):
+    """Draw an opening title and a closing flight against one continuous sky."""
+    cx = w // 2
+    defs = grad("night", ["090b24", "191341", "0a102c"])
+    defs += grad("flare", ["ffffff", "9cedff:.76", "af84ff:.24", "684fff:0"], "", True)
+    defs += grad(
+        "horizon",
+        ["0c0d26", "111231:1:.82", "1e1a50:1:.93", "564bc0:1:.98", "c2f7ff"],
+        'cx=".5" cy=".5" r=".5"',
+        True,
+    )
+    defs += grad("trail", ["67eeff:0", "89dbff", "d3b0ff", "fff0cb"], 'x2="1" y2="0"')
+    sky = rec(0, 0, w, h, "url(#night)")
+    sky += circ(cx, 512 if mobile else 308, w * 0.65, "url(#nebula)", 0.71)
+    sky += circ(w * 0.07, h * 0.68, w * 0.68, "url(#ocean)", 0.34)
+    rng = Random(79)
+    for i in range(260):
+        x, y = rng.randrange(w), rng.randrange(h)
+        sky += circ(
+            x,
+            y,
+            rng.choice([0.5, 0.75, 0.9, 1.3]),
+            "#ced6ff",
+            rng.choice([0.21, 0.42, 0.72]),
+        )
+    for j, (x, y) in enumerate(
+        [
+            (0.12, 0.21),
+            (0.63, 0.095),
+            (0.87, 0.36),
+            (0.08, 0.51),
+            (0.82, 0.14),
+            (0.26, 0.11),
+            (0.71, 0.89),
+            (0.19, 0.8),
+            (0.95, 0.72),
+        ]
+    ):
+        sky += animated(
+            star(round(w * x), round(h * y), [0.6, 0.94, 1.2][j % 3], "#d5e3ff"),
+            "glow",
+            2 + j % 3,
+            -j * 0.78,
+        )
+    # Keep the title, legend and plane separate so the transition can stagger them.
+    title_y = 820 if mobile else 588
+    intro = txt(
+        cx,
+        title_y,
+        profile["intro"],
+        28 if mobile else 30,
+        "#cecaff",
+        400,
+        a="middle",
+        mx=w - 62,
+    )
+    intro += txt(
+        cx,
+        title_y + (85 if mobile else 97),
+        profile["name"],
+        56 if mobile else 86,
+        "#fcfcff",
+        700,
+        a="middle",
+        spacing=-2.2,
+        mx=w - 55,
+    )
+    line_y = title_y + (140 if mobile else 148)
+    intro += path(f"M{cx - 141} {line_y}h120m42 0h120", s="#b7baff", sw=1.3, o=0.62)
+    intro += star(cx, line_y, 1.24, "#eeeaff")
+    legend = ""
+    for i, label in enumerate(labels):
+        x = 178 if mobile else [198, 416, 718][i]
+        y = 1046 + 80 * i if mobile else 812
+        legend += group(symbol(i, inks[i]), f"translate({x - 33} {y - 7}) scale(1.05)")
+        legend += txt(x, y, label, 27 if mobile else 24, inks[i], 700)
+    streak = path("M-185 0L0-1.4V1.4Z", "url(#trail)") + star(0, 0, 1, "#fff")
+    intro += group(
+        group(streak, ex='class="comet"'),
+        f"translate({w * 0.48} {h * 0.07}) rotate(-26)",
+    )
+    opening = group(intro, ex='class="intro-copy"') + group(legend, ex='class="legend"')
+
+    # The bright limb of a distant planet sits below the farewell.
+    base = h - (259 if mobile else 165)
+    radius = round(w * 1.15)
+    arc = circ(cx, base + radius, radius, "url(#horizon)")
+    arc += circ(
+        cx, base + radius, radius, "none", 0.92, 'stroke="#cdffff" stroke-width="2"'
+    )
+    for j in (7, 18, 35):
+        arc += circ(
+            cx,
+            base + radius,
+            radius + j,
+            "none",
+            0.25,
+            'stroke="#b4bcff" stroke-width="1"',
+        )
+    arc += circ(cx, base, 155, "url(#flare)", 0.66)
+    arc += group(circ(0, 0, 135, "url(#flare)"), f"translate({cx} {base}) scale(2 .09)")
+    y = 947 if mobile else 534
+    closing = group(arc, ex='class="dawn"')
+    closing += txt(
+        cx,
+        y,
+        profile["outro"],
+        42 if mobile else 58,
+        "#fcfcff",
+        700,
+        a="middle",
+        spacing=-1.3,
+        mx=w - 48,
+    )
+    closing += txt(
+        cx,
+        y + (73 if mobile else 67),
+        "@" + profile["github"],
+        27 if mobile else 28,
+        "#b7daff",
+        700,
+        mono,
+        "middle",
+        spacing=2,
+    )
+    # A dotted loop and a folded paper plane share one coordinate system.
+    route = "M-355 30C-282 86-171 84-111 9C-54-64-127-91-138-27C-149 39-56 69 71-45"
+    trace = path(
+        route,
+        s="url(#trail)",
+        sw=2.8,
+        o=0.95,
+        ex='class="trace" stroke-dasharray="5 9" stroke-linecap="round"',
+    )
+    plane = path("M-61-26 72-54 6 50-8 9Z", "#ebefff")
+    plane += path("M-8 9 72-54-18 30Z", "#8791e4")
+    plane += path("M-18 30-11-3 72-54-8 9Z", "#bbbcff")
+    plane += path("M-61-26 72-54-11-3Z", "#fcffff")
+    plane += path("M-8 9 72-54 6 50Z", "url(#beam)")
+    plane += path("M-18 30-8 9-5 20Z", "#6765c3")
+    plane += star(72, -54, 1.2, "#fff")
+    flight = trace + group(
+        animated(plane, "float", 3.5, 0), "translate(110 -62) rotate(-6)"
+    )
+    closing += group(
+        group(flight, ex='class="flight"'),
+        "translate(306 755) scale(.83)" if mobile else "translate(525 383)",
+    )
+    return defs, group(sky, ex='class="cinema"') + group(
+        opening, ex='class="opening"'
+    ) + group(closing, ex='class="closing"')
+
+
+def scene_style(total, mobile):
+    """Use seconds on the shared loop, including when extra pages are added."""
+    start = INTRO_SECONDS
+    end = total - OUTRO_SECONDS
+
+    def frames(name, pairs):
+        stops = "".join(
+            f"{round(sec * 100 / total, 5)}%{{{rule}}}" for sec, rule in pairs
+        )
+        return f"@keyframes {name}{{{stops}}}\n"
+
+    center = (
+        "translate(270px,510px) scale(1.02)"
+        if mobile
+        else "translate(500px,306px) scale(1.55)"
+    )
+    corner = (
+        "translate(414px,208px) scale(.56)"
+        if mobile
+        else "translate(765px,120px) scale(.84)"
+    )
+    far = (
+        "translate(140px,278px) scale(.55)"
+        if mobile
+        else "translate(210px,166px) scale(.52)"
+    )
+    css = frames(
+        "journey",
+        [
+            (t, "transform:" + v)
+            for t, v in [
+                (0, center),
+                (start - 1.08, center),
+                (start - 0.03, corner),
+                (end - 0.5, corner),
+                (end + 0.43, far),
+                (total - 0.72, far),
+                (total, center),
+            ]
+        ],
+    )
+    for name, stops in [
+        (
+            "skyFade",
+            [
+                (0, 1),
+                (start - 1, 1),
+                (start, 0),
+                (end - 0.55, 0),
+                (end + 0.25, 1),
+                (total, 1),
+            ],
+        ),
+        (
+            "headerFade",
+            [
+                (0, 0),
+                (start - 0.72, 0),
+                (start - 0.04, 1),
+                (end - 0.55, 1),
+                (end + 0.03, 0),
+                (total, 0),
+            ],
+        ),
+        (
+            "openingFade",
+            [(0, 1), (start - 1, 1), (start - 0.39, 0), (total - 0.55, 0), (total, 1)],
+        ),
+        (
+            "closingFade",
+            [
+                (0, 0),
+                (end - 0.35, 0),
+                (end + 0.27, 1),
+                (total - 0.78, 1),
+                (total - 0.21, 0),
+                (total, 0),
+            ],
+        ),
+    ]:
+        css += frames(name, [(s, f"opacity:{o}") for s, o in stops])
+    for name, begin, finish, initial, final in [
+        ("shoot", 0, 2.4, "translateX(-500px)", "translateX(840px)"),
+        ("fly", end - 0.34, end + 0.94, "translate(-90px,60px)", "translate(0,0)"),
+        ("rise", end - 0.36, end + 0.96, "translateY(100px)", "translateY(0)"),
+    ]:
+        css += frames(
+            name,
+            [
+                (begin, "transform:" + initial),
+                (finish, "transform:" + final),
+                (total, "transform:" + final),
+            ],
+        )
+    css += f"""
+    .cinema,.opening,.closing{{opacity:0}}
+    .cinema,.identity,.traveller,.opening,.closing,.comet,.flight,.dawn{{
+        animation-duration:{total}s;animation-timing-function:cubic-bezier(.38,0,.18,1);animation-iteration-count:infinite
+    }}
+    .cinema{{animation-name:skyFade}}
+    .identity{{animation-name:headerFade}}
+    .traveller{{animation-name:journey}}
+    .opening{{animation-name:openingFade}}
+    .closing{{animation-name:closingFade}}
+    .comet{{animation-name:shoot;animation-timing-function:linear}}
+    @keyframes dash {{to{{stroke-dashoffset:-14}}}}
+    .trace{{animation:dash .7s linear infinite}}
+    .flight{{animation-name:fly}}
+    .dawn{{animation-name:rise}}
+    @keyframes arrive {{from{{transform:translateY(22px);opacity:.05}}to{{transform:translateY(0);opacity:1}}}}
+    .intro-copy{{animation:arrive .6s ease-out both}}
+    .legend{{animation:arrive .62s .16s ease-out both}}
+    """
+    return css
+
+
+def style(plan, mobile):
+    total = INTRO_SECONDS + sum(duration for _, _, duration in plan) + OUTRO_SECONDS
     css = """
     @keyframes bob {0%,100%{transform:translateY(-4px)}50%{transform:translateY(5px)}}
     @keyframes turn {to{transform:rotate(360deg)}}
@@ -720,7 +998,8 @@ def style(plan):
     .page0{opacity:1}
     .meter{animation-timing-function:linear}
     """.replace("TOTAL", str(total))
-    offset = 0
+    css += scene_style(total, mobile)
+    offset = INTRO_SECONDS
     fade = round(0.495 * 100 / total, 5)
     for i, (_, _, secs) in enumerate(plan):
         until = round(secs * 100 / total, 5)
@@ -772,7 +1051,7 @@ def render(profile, plan, mobile):
     <title id="title">{title}</title>
     <desc id="desc">{desc}</desc>
     <defs><clipPath id="edge">{rec(0, 0, w, h, "white", 23)}</clipPath>{defs}</defs>
-    <style>{style(plan)}</style>
+    <style>{style(plan, mobile)}</style>
     <g clip-path="url(#edge)">{b}</g>
 </svg>
 """

@@ -14,6 +14,12 @@ python orbit/build.py --check
 
 3. Mở hai tệp SVG bằng trình duyệt để kiểm tra chữ và chuyển cảnh. Commit tệp JSON, hai SVG và README ở thư mục gốc cùng nhau. Chỉ sửa JSON trên GitHub sẽ chưa cập nhật ảnh.
 
+## Mở đầu và kết thúc
+
+Trong `achievements.json`, sửa `intro` để thay lời chào phía trên tên, `outro` để thay lời cảm ơn và `github` để thay tên tài khoản ở cảnh cuối. Nhập tên tài khoản không kèm dấu `@`.
+
+Hai cảnh dài 3,5 giây mỗi cảnh. Để điều chỉnh, sửa `INTRO_SECONDS` và `OUTRO_SECONDS` ở đầu `build.py`. Nên giữ mỗi cảnh từ 2,5 giây trở lên để có thời gian chuyển động. Hàm `bookends` vẽ hai cảnh và `scene_style` đồng bộ chuyển động của hành tinh với các trang thành tích.
+
 ## Thiết kế huy hiệu
 
 | Trường | Nội dung |
