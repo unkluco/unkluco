@@ -1,0 +1,857 @@
+"""Generate both profile images and the text version in README.md with Python 3.10+."""
+
+import argparse
+from html import escape
+import json
+from math import pi, sin, cos, ceil
+from pathlib import Path
+from random import Random
+import unicodedata
+import xml.etree.ElementTree as ET
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+KEYS = ("tin", "ai", "toan")
+labels = ["Tin học", "Trí tuệ nhân tạo", "Toán học"]
+inks = ["#c9bcff", "#84f2eb", "#ffce94"]
+ICONS = set(
+    "trophy atom code algebra balloons bridge chip city compass temple flag geometry".split()
+)
+
+sans = "Arial, 'Liberation Sans', sans-serif"
+mono = "Consolas, 'Liberation Mono', monospace"
+serif = "'Times New Roman', 'Liberation Serif', serif"
+
+
+def txt(x, y, t, size, c, w=400, f=sans, a="start", spacing=0, mx=None, extra=""):
+    if mx:
+        # Estimate font widths without relying on fonts installed on the build machine.
+        units = 0
+        for ch in unicodedata.normalize("NFD", t):
+            if unicodedata.combining(ch):
+                continue
+            if f == mono:
+                units += 0.60
+            elif ch in " .ilI:!|·,":
+                units += 0.285
+            elif ch in "fjrt()":
+                units += 0.38
+            elif ch in "MWmw@":
+                units += 0.88
+            elif ch.isupper():
+                units += 0.71
+            else:
+                units += 0.57 if w >= 600 else 0.55
+        size = min(size, round((mx - spacing * len(t)) / max(units, 1), 1))
+    return f'<text x="{x}" y="{y}" text-anchor="{a}" fill="{c}" font-size="{size}" font-family="{f}" font-weight="{w}" letter-spacing="{spacing}" {extra}>{escape(t)}</text>'
+
+
+def path(d, fill="none", s="none", sw=1, o=1, ex=""):
+    return f'<path d="{d}" fill="{fill}" stroke="{s}" stroke-width="{sw}" opacity="{o}" {ex}/>'
+
+
+def circ(x, y, r, c, o=1, ex=""):
+    return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{c}" opacity="{o}" {ex}/>'
+
+
+def rec(x, y, w, h, c, r=0, o=1, ex=""):
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{c}" opacity="{o}" {ex}/>'
+
+
+def group(b, t="", ex=""):
+    return f'<g transform="{t}" {ex}>{b}</g>'
+
+
+def grad(id, cols, xy='x2="0" y2="1"', rad=False):
+    typ = "radialGradient" if rad else "linearGradient"
+    s = f'<{typ} id="{id}" {xy}>'
+    for k, it in enumerate(cols):
+        a = it.split(":")
+        s += f'<stop offset="{a[2] if len(a) > 2 else round(k / (len(cols) - 1), 3)}" stop-color="#{a[0]}" stop-opacity="{a[1] if len(a) > 1 else 1}"/>'
+    return s + f"</{typ}>"
+
+
+def star(x, y, z, col, cl=""):
+    return group(
+        path("M0-10 Q1-1 9 0 Q1 1 0 10 Q-1 1-9 0 Q-1-1 0-10", col),
+        f"translate({x} {y}) scale({z})",
+        cl,
+    )
+
+
+def poly(arr, c, ex=""):
+    return path("M" + " ".join(f"{x:g},{y:g}" for x, y in arr) + "Z", c, ex=ex)
+
+
+def animated(b, cls, dur, delay, ease="ease-in-out"):
+    return f'<g style="animation:{cls} {dur}s {ease} {delay}s infinite">{b}</g>'
+
+
+def charts(x, y, col):
+    return group(
+        "".join(rec(i * 9, -h, 6, h, col, 1.6) for i, h in enumerate([14, 21, 10])),
+        f"translate({x} {y})",
+    )
+
+
+# highlight, gilt, reflected edge, deep edge, enamel, dark field, aura, letter
+palette = {
+    "gold": "fffed4 ffd464 f99529 a33c13 9e4813 3d1923 ffb32c ffda7e",
+    "silver": "ffffff dff6ff 8db7ef 475888 4669ae 1a234f 84baff d0e5ff",
+    "lilac": "fff7ff f7d2ff ce8aff 7849ba 7944b4 30185c c97dff e4b5ff",
+    "azure": "f3ffff 98eaff 5195ff 3350b5 2860bf 142652 579dff a1cdff",
+    "violet": "fef7ff d4c9ff 9388ff 5444b6 534bbb 241f59 9480ff c8beff",
+    "teal": "eeffff 8cf6ef 3ac7d3 1479a0 127588 0b304b 2acddf 87e7ed",
+    "cyan": "ffffff ddffff 8acffa 4175b1 197684 092d4b 3de8ef b9f8ff",
+    "aqua": "ffffff daffff 99cdf9 475898 405dba 182754 7797ff c3dcff",
+    "bronze": "fff7da ffcb9e e17a41 923520 ab5123 481b23 ff8142 ffc395",
+    "platinum": "ffffff f2f4ff a3bafa 5d6395 6860ae 2d2652 b6a7ff e1dcff",
+}
+
+
+def paint(p):
+    return ["#" + v for v in palette[p].split()]
+
+
+def url(p, k):
+    return f"url(#{p}{k})"
+
+
+def materials():
+    s = ""
+    for p, c in palette.items():
+        hi, g, b, d, m, l, f, t = c.split()
+        s += grad(
+            p + "rim",
+            [hi, g, hi, b, d, b, g, hi, b],
+            'x1=".15" y1=".05" x2=".78" y2=".92"',
+        )
+        s += grad(p + "edge", [hi, b, d, b], 'x2=".12" y2="1"')
+        s += grad(p + "lit", [hi, g, b, g], 'x2=".4" y2="1"')
+        s += grad(p + "field", [m, l], 'cx=".41" cy=".24" r=".78"', True)
+        s += grad(p + "aura", [f + ":.5", f + ":.28", f + ":0"], "", True)
+        s += grad(p + "ribbon", [l, m, l], 'x2="1" y2="0"')
+    return s
+
+
+rounded = 'stroke-linejoin="round" stroke-linecap="round"'
+
+
+def ink(d, c, w=2.5, o=1):
+    return path(d, s=c, sw=w, o=o, ex=rounded)
+
+
+def loop(r, c, w=1, o=1, ex=""):
+    return circ(0, 0, r, "none", o, f'stroke="{c}" stroke-width="{w}" ' + ex)
+
+
+def gemstar(x, y, r, col, n=5):
+    pts = []
+    for j in range(n * 2):
+        k = r * (0.46 if j % 2 else 1)
+        t = pi * j / n
+        pts.append((round(x + sin(t) * k, 1), round(y - cos(t) * k, 1)))
+    return poly(pts, col)
+
+
+def glyph(item):
+    icon = item["icon"]
+    p = item["color"]
+    hi, g, b, d, m, l, f, t = paint(p)
+    shine = url(p, "lit")
+    if icon == "trophy":
+        s = ink("M-18-14H-27Q-26 4-11 6 M18-14H27Q26 4 11 6", g, 4)
+        s += path(
+            "M-19-19H19Q18 8 4 11V16Q4 19 12 19V23H-12V19Q-4 19-4 16V11Q-18 8-19-19Z",
+            shine,
+        )
+        s += path("M-18-18H-8Q-10 1-1 10Q-14 8-18-18", hi, o=0.68)
+        s += rec(-21, -22, 42, 4, hi, 2) + gemstar(0, -7, 10, m)
+    if icon == "code":
+        s = ink("M-13-11-26 1-13 13 M13-11 26 1 13 13 M6-19-6 20", shine, 5.3)
+        s += star(19, -19, 0.62, hi) + star(-20, 21, 0.43, g)
+    if icon == "balloons":
+        s = ""
+        for x, y, col, k in [(-16, -5, b, 1), (16, -6, g, -1), (0, -14, hi, 0)]:
+            s += ink(f"M{x} {y + 12}Q{x + 5 * k} 14 {-5 * k} 25", col, 1.6)
+            s += group(
+                path(
+                    "M0 14C-5 12-12 5-12-2A12 12 0 0 1 12-2C12 5 5 12 0 14L3 17H-3Z",
+                    col,
+                    l,
+                    1,
+                )
+                + ink("M-7-4Q-6-8-2-9", m, 2.1, 0.6),
+                f"translate({x} {y})",
+            )
+    if icon == "bridge":
+        s = ink(
+            "M-27 9H27M-24 9V2Q-12-11 0 2T26 0 M-23 9Q-14-21-5-3 M-15 8V-7M-7 9V-5 M7 8V-5M15 9V-8M23 9V-1 M-19 16Q-14 13-8 16T3 16T14 16L19 16",
+            g,
+            2.8,
+        )
+        s += path("M-3-6A11 11 0 0 1 18-6Z", hi) + star(-12, -18, 0.65, hi)
+    if icon == "city":
+        s = ink(
+            "M-23 18V0H-13V18M-9 18V-15L3-21V18M2-21V-27M8 18V-6L18-1V18M-26 18H26",
+            shine,
+            3,
+        )
+        s += ink("M-5-9H-1M-5-2H-1M-5 5H-1M-5 12H-1", hi, 2) + star(16, -16, 0.77, hi)
+    if icon == "compass":
+        s = loop(21, g, 2) + loop(25, b, 1, 0.85, 'stroke-dasharray="1 4.24"')
+        for j in range(4):
+            s += group(
+                path("M0-28 6-6 0 0Z", hi) + path("M0-28-6-6 0 0Z", b),
+                f"rotate({j * 90 + 25})",
+            )
+        s += circ(0, 0, 5, l) + circ(0, 0, 3, g)
+    if icon == "temple":
+        s = path(
+            "M-27-10Q-10-11 0-24Q10-11 27-10L21-6H-21ZM-24 3Q-10 2 0-10Q10 2 24 3L21 6H-21Z",
+            shine,
+        )
+        s += ink(
+            "M-16-8V1M16-8V1M-15 6V17M15 6V17 M-20 18H20M-24 23H24M-6 18V13A6 6 0 0 1 6 13V18",
+            g,
+            3,
+        )
+    if icon == "flag":
+        s = (
+            path("M-25 18-7-5 2 6 10-4 26 18Z", shine)
+            + ink("M-7-2V-24", hi, 3)
+            + path("M-7-23Q0-27 14-21L9-16 12-10Q3-15-7-11Z", g)
+        )
+        s += path("M-18 16-7 3-4 8-7 7Z", m)
+    if icon == "atom":
+        s = ""
+        for a in [0, 60, 120]:
+            s += group(
+                f'<ellipse rx="29" ry="11.8" stroke="{g}" stroke-width="2" fill="none"/>'
+                + circ(29, 0, 3.4, hi),
+                f"rotate({a - 20})",
+            )
+        s += circ(0, 0, 6, hi) + star(0, 0, 1.15, hi)
+    if icon == "chip":
+        s = rec(-19, -19, 38, 38, "none", 5, ex=f'stroke="{g}" stroke-width="2.7"')
+        for j in range(4):
+            s += group(ink("M-11-19V-26M0-19V-26M11-19V-26", g, 3), f"rotate({j * 90})")
+        s += txt(0, 7, "AI", 21, hi, 700, mono, "middle")
+    if icon == "algebra":
+        s = txt(
+            -3, 14, "x", 52, hi, 700, serif, "middle", extra='font-style="italic"'
+        ) + txt(16, -7, "2", 22, g, 700, serif, "middle")
+        s += ink("M-21 22H22", g, 1.9) + star(-18, -17, 0.55, g)
+    if icon == "geometry":
+        s = ink(
+            "M-20 18-1-19 20 18 M0-19V-26M-16 7Q0 15 16 7M21 20 16 17 M-25 18Q0 28 25 18",
+            g,
+            2.8,
+        )
+        s += circ(0, -16, 6, g) + circ(0, -16, 3, m) + star(0, 0, 0.67, hi)
+    return group(s, "translate(0 -5)")
+
+
+def wreath(p, wing):
+    hi, g, b, d, m, l, f, t = paint(p)
+    side = ""
+    if wing:
+        for j in range(4):
+            x = 92 - 6 * j
+            y = -41 + 17 * j
+            side += path(
+                f"M50 {y + 22}Q73 {y + 15} {x} {y}L{x - 5} {y + 15}Q74 {y + 26} 47 {y + 32}Z",
+                url(p, "rim"),
+                l,
+                0.85,
+            )
+            side += path(f"M54 {y + 24}L{x - 3} {y + 5}L{x - 7} {y + 12}Z", hi, o=0.65)
+    else:
+        side = ink("M48 43Q83 14 64-35", b, 1.8)
+        for j in range(7):
+            a = (j * 10.7 - 30) * pi / 180
+            x = 70 * cos(a)
+            y = 70 * sin(a)
+            side += group(
+                path("M0 6Q-3-5 9-15Q12-1 0 6", url(p, "lit"))
+                + path("M1 5Q3-2 9-15Q10-1 1 5", b),
+                f"translate({x:.1f} {y:.1f}) rotate({j * 10.7 - 32})",
+            )
+    return side + group(side, "scale(-1 1)")
+
+
+def emblem(item, pos):
+    icon = item["icon"]
+    short = len(item["year"]) <= 4
+    p = item["color"]
+    hi, g, b, d, m, l, f, t = paint(p)
+    rim = url(p, "rim")
+    face = url(p, "field")
+    s = wreath(p, icon in ("trophy", "code", "atom", "algebra"))
+    # Faceted outer frame, recessed enamel and polished inner rim
+    n = (
+        8
+        if icon in ("city", "temple", "flag", "bridge")
+        else 12
+        if icon in ("atom", "chip", "algebra", "geometry")
+        else 16
+    )
+
+    def point(j, r):
+        a = j * 2 * pi / n
+        return round(r * sin(a), 2), round(-r * cos(a), 2)
+
+    def shell(r, col, stroke, sw=1):
+        return poly(
+            [point(j, r) for j in range(n)],
+            col,
+            f'style="stroke:{stroke};stroke-width:{sw};stroke-linejoin:round"',
+        )
+
+    s += group(shell(63, d, l, 2), "translate(0 3)") + shell(63, rim, g, 1)
+    for j in range(n):
+        s += poly(
+            [point(j, 62), point(j + 1, 62), point(j + 0.5, 51)],
+            hi if j % 2 else m,
+            'style="opacity:.47"',
+        )
+    s += shell(54.5, l, d, 0.9) + shell(52, face, g, 1.8)
+    for j in range(0, 360, 15):
+        s += group(path("M0-46 6-45 0-17Z", g, o=0.075), f"rotate({j})")
+    s += loop(44.5, b, 1, 0.83) + loop(40, g, 1.3, 0.73, 'stroke-dasharray="1.2 3.83"')
+    s += glyph(item)
+    for a in [-90, 90, 0]:
+        s += group(
+            path("M0-64 6-57 0-50-6-57Z", l)
+            + path("M0-62 4-57 0-52-4-57Z", g)
+            + path("M0-62V-52L-4-57Z", hi),
+            f"rotate({a})",
+        )
+    # Ribbed folded tails behind the year
+    tail = path("M37 41 67 38 60 49 66 62 40 65Z", url(p, "edge"), l, 1) + path(
+        "M41 59 49 57 40 65Z", d
+    )
+    s += tail + group(tail, "scale(-1 1)")
+    s += path("M-48 34Q0 39 48 34V58Q0 64-48 58Z", url(p, "ribbon"), rim, 1.8)
+    s += txt(
+        0,
+        54,
+        item["year"],
+        18.8 if short else 15.5,
+        hi,
+        700,
+        mono,
+        "middle",
+        1 if short else 0,
+        mx=86,
+    )
+    if short:
+        s += star(34, 48, 0.4, hi) + star(-34, 48, 0.4, hi)
+    s += animated(
+        star(-39, -44, 0.98, hi) + star(51, 17, 0.58, hi),
+        "glow",
+        3.7,
+        -round(0.67 * pos, 2),
+    )
+    return s
+
+
+def head(m, w, h, profile):
+    hero_height = 532 if m else 440
+    defs = grad("sky", ["080d20", "191537", "231642"], 'x2="1" y2=".05"')
+    defs += grad("nebula", ["af74ff:.78", "7d5cf8:.4", "6d4fff:0"], "", True)
+    defs += grad("ocean", ["67cfff:.43", "316eff:.15", "4c6aff:0"], "", True)
+    defs += grad(
+        "world",
+        ["12112f", "191844", "392781", "8561e6", "dbc8ff", "fcf7ff"],
+        'cx=".32" cy=".83" r=".92"',
+        True,
+    )
+    defs += grad("shade", ["0b0b21:0", "0c0b22:.9", "0c0b22"], 'x2="0" y2="1"')
+    defs += grad(
+        "moon",
+        ["fffaff", "c9b9ff", "8369d4", "382971"],
+        'cx=".28" cy=".17" r=".91"',
+        True,
+    )
+    defs += grad(
+        "band",
+        ["acbaff:.18", "95e5ff", "ffffff", "f7ceff", "b594ff:.22"],
+        'x2="1" y2=".15"',
+    )
+    defs += grad("beam", ["768bff", "d3bbff", "91edff"], 'x2="1" y2="0"')
+    defs += '<clipPath id="planet">' + circ(0, 0, 119, "white") + "</clipPath>"
+    sky = (
+        rec(0, 0, w, hero_height, "url(#sky)")
+        + circ(w - 160, 140, 350, "url(#nebula)")
+        + circ(80, 360, 400, "url(#ocean)", 0.55)
+    )
+    rng = Random(34)
+    for i in range(146):
+        x = rng.randrange(w)
+        y = rng.randrange(330)
+        if x < 500 and 25 < y < 206 or m and x < 205 and y < 265:
+            continue
+        sky += circ(
+            x,
+            y,
+            rng.choice([0.55, 0.8, 1, 1.35]),
+            "#dad7ff",
+            rng.choice([0.28, 0.4, 0.66, 0.85]),
+        )
+    for i, (x, y, s) in enumerate(
+        [
+            (536, 50, 0.7),
+            (622, 122, 1.1),
+            (568, 200, 0.56),
+            (927, 181, 1.2),
+            (906, 36, 0.6),
+            (692, 44, 0.41),
+        ]
+    ):
+        if m and x in (536, 692):
+            continue
+        sky += animated(
+            star(x - (456 if m else 0), y + (30 if m else 0), s, "#e2daff"),
+            "glow",
+            3 + i % 3,
+            -i * 0.45,
+        )
+    planet = circ(0, 0, 196, "url(#nebula)") + circ(0, 0, 119, "url(#world)")
+    belts = ""
+    for j in range(46):
+        y = -127 + j * 5.6
+        belts += path(
+            f"M-150 {y:g}q95 51 296 5",
+            s=rng.choice(["#cfabff", "#969bff", "#5737c4"]),
+            sw=round(rng.uniform(0.4, 4), 1),
+            o=rng.choice([0.08, 0.11, 0.15, 0.2]),
+        )
+    planet += '<g clip-path="url(#planet)">' + group(belts, "rotate(-24)") + "</g>"
+    planet += circ(0, 0, 118.8, "none", 0.84, 'stroke="url(#band)" stroke-width="1.4"')
+
+    def rings(front):
+        b = ""
+        for r, sw, op in [
+            (153, 1, 0.5),
+            (169, 3, 0.65),
+            (174, 1, 0.9),
+            (185, 10, 0.45),
+            (194, 2, 0.88),
+            (199, 2, 0.33),
+            (212, 0.85, 0.75),
+            (236, 0.8, 0.56),
+        ]:
+            b += path(
+                f"M-{r} 0a{r} {round(r * 0.215, 1)} 0 0 {int(not front)} {2 * r} 0",
+                s="url(#band)",
+                sw=sw,
+                o=op,
+            )
+        return group(b, "rotate(-23)")
+
+    art = rings(False) + planet + rings(True)
+    art += group(
+        '<ellipse rx="263" ry="98" fill="none" stroke="#d5d2ff" opacity=".48" stroke-dasharray="2 5"/>',
+        "rotate(-27)",
+    )
+    art += group(
+        animated(
+            circ(221, 0, 39, "url(#ocean)")
+            + circ(221, 0, 7, "#efffff")
+            + star(221, 0, 1.8, "white"),
+            "turn",
+            15,
+            -6,
+            "linear",
+        ),
+        "rotate(-23) scale(1 .29)",
+    )
+    art += animated(
+        circ(-175, -65, 18, "url(#moon)")
+        + circ(150, 56, 10, "url(#moon)")
+        + star(134, -64, 1.25, "white"),
+        "bob",
+        6,
+        0,
+    )
+    art += star(-104, 74, 0.91, "#eeffff")
+    b = sky + group(
+        animated(art, "bob", 9, -3),
+        "translate(414 208) scale(.56)" if m else "translate(765 120) scale(.84)",
+    )
+    b += rec(0, hero_height - 242, w, 242, "url(#shade)")
+    defs += grad("vignette", ["0c0b22:0", "0c0b22:.75", "0c0b22:1", "0c0b22:1"])
+    b += rec(0, 254 if m else 205, w, 280, "url(#vignette)") + rec(
+        0, 530 if m else 480, w, h - 450, "#0c0b22"
+    )
+    x = 30 if m else 48
+    b += charts(x, 57, "#a5e7ff") + txt(
+        x + 37,
+        55,
+        profile["handle"].upper() + "   /   CODEFORCES",
+        17,
+        "#baebff",
+        700,
+        mono,
+        spacing=1.7,
+    )
+    b += txt(
+        x - 2,
+        117 if m else 135,
+        profile["name"],
+        51 if m else 61,
+        "#fcfbff",
+        700,
+        spacing=-2.2,
+        mx=w - 60 if m else 524,
+    )
+    y = 168 if m else 187
+    b += rec(x, y - 27, 97, 38, "#b6aaff", 19, 0.16, 'stroke="#c1b3ff"')
+    b += txt(x + 48, y, profile["rank"], 20, "#d1c0ff", 700, a="middle")
+    if m:
+        b += txt(x, 207, "Rating cao nhất", 19, "#c4c7e6") + txt(
+            x, 254, str(profile["peak"]), 46, "#fff", 700, mono
+        )
+    else:
+        b += txt(x + 120, y, "Rating cao nhất", 21, "#c6c9e6") + txt(
+            x + 282, y + 2, str(profile["peak"]), 27, "white", 700, mono
+        )
+    body = rec(0, 0, w, h, "#0c0b22") + b
+    body += group(circ(0, 0, 410, "url(#ocean)", 0.23), f"translate(0 {h - 260})")
+    body += group(circ(0, 0, 390, "url(#nebula)", 0.18), f"translate({w} {h - 165})")
+    rng = Random(287)
+    for i in range(118):
+        body += circ(
+            rng.randrange(w),
+            rng.randrange(344 if m else 320, h),
+            rng.choice([0.5, 0.65, 0.8, 1.2]),
+            "#b7c3ff",
+            rng.choice([0.22, 0.28, 0.39]),
+        )
+    return defs, body
+
+
+def symbol(k, c):
+    if k == 0:
+        return ink("M-7-8-15 0-7 8M7-8 15 0 7 8M3-12-3 12", c, 2.7)
+    if k == 1:
+        return (
+            rec(-10, -10, 20, 20, "none", 3, ex=f'stroke="{c}" stroke-width="2.1"')
+            + "".join(
+                group(ink("M-5-10V-14M0-10V-14M5-10V-14", c, 2), f"rotate({j * 90})")
+                for j in range(4)
+            )
+            + rec(-4, -4, 8, 8, c, 1)
+        )
+    return ink("M9-7V-10H-8L1 0-8 10H9V7", c, 2.6)
+
+
+def nav(k, m, w):
+    y = 318 if m else 265
+    left = 20 if m else 40
+    size = (w - 2 * left) / 3
+    xx = round(left + size * k, 2)
+    s = ""
+    for j in range(3):
+        active = j == k
+        col = inks[j] if active else "#9699be"
+        mid = round(left + (j + 0.5) * size, 1)
+        w2 = (53, 84, 60)[j] if not m else (38, 27, 48)[j]
+        s += group(
+            symbol(j, col),
+            f"translate({mid - w2} {y - 2}) scale({0.82 if m else 0.94})",
+        )
+        s += txt(
+            mid + 17,
+            y + 5,
+            ["Tin", "AI", "Toán"][j] if m else labels[j],
+            22,
+            col,
+            700,
+            a="middle",
+            spacing=-0.35,
+        )
+    s += rec(left, y + 27, w - 2 * left, 2, "#8385b8", 1, 0.25)
+    s += rec(xx + 1, y + 26, round(size - 2, 1), 4, inks[k], 2, 0.29)
+    s += group(
+        f'<g class="meter">{rec(0, 0, round(size - 2, 1), 4, inks[k], 2)}</g>',
+        f"translate({xx + 1} {y + 26})",
+    )
+    return s
+
+
+def constellations(k, x, y, z):
+    col = inks[k]
+    s = ""
+    for rot in [-30, 32]:
+        s += group(
+            f'<ellipse rx="110" ry="49" stroke="{col}" stroke-width=".55" fill="none" opacity=".24" stroke-dasharray="1 2"/>'
+            + circ(110, 0, 1.7, col)
+            + circ(-110, 0, 1.25, col),
+            f"rotate({rot})",
+        )
+    rng = Random(x + y)
+    for i in range(22):
+        t = rng.random() * pi * 2
+        r = rng.randrange(78, 108)
+        xx = round(cos(t) * r, 1)
+        yy = round(sin(t) * r * 0.8, 1)
+        s += circ(xx, yy, rng.choice([0.4, 0.6, 0.88]), col, 0.73)
+    return group(s, f"translate({x} {y}) scale({z})")
+
+
+def badge(item, k, pos, m, count):
+    large = count <= 2
+    if large:
+        z = 2.14 if m else 2.07
+        x = 270 if m else (500 if count == 1 else 265 + pos * 470)
+        y = (850 if count == 1 else 550 + pos * 602) if m else 502
+        f = 44 if m else 42
+        dy = 203
+        mx = 458 if m else 440
+    else:
+        cols = 2 if m else (3 if count in (3, 5, 6) else 4)
+        rows = ceil(count / cols)
+        row, col_idx = divmod(pos, cols)
+        across = min(cols, count - row * cols)
+        step = (516 if m else 968) / cols
+        x = round((270 if m else 500) + (col_idx - (across - 1) / 2) * step)
+        if m:
+            y = round(448 + row * 920 / (rows - 1))
+        else:
+            y = 400 + row * 312 if rows > 1 else 556
+        z = 1.04 if m else (1.15 if cols == 3 else 1)
+        f = 24 if m else 22.5
+        dy = 105 if m else 102
+        mx = 242 if m else 230
+    p = item["color"]
+    hi, g, b, d, field, l, shine, col = paint(p)
+    s = circ(x, y, round(z * 119), url(p, "aura"), 0.84)
+    if large:
+        s += constellations(k, x, y, z)
+    else:
+        s += group(
+            f'<ellipse rx="106" ry="44" stroke="{shine}" stroke-width=".9" opacity=".34" fill="none" stroke-dasharray="2 4"/>'
+            + circ(106, 0, 2, hi, 0.79)
+            + circ(-106, 0, 1.9, g, 0.82),
+            f"translate({x} {y}) rotate({-24 if pos % 2 == 0 else 24})",
+        )
+    s += animated(
+        star(x - 87 * z, y - 18 * z, 0.57 * z, g)
+        + star(x + 81 * z, y + 31 * z, 0.59 * z, hi),
+        "glow",
+        round(3.2 + 0.27 * pos, 2),
+        -pos * 0.75,
+    )
+    gfx = group(emblem(item, pos), f"scale({z})")
+    s += group(
+        animated(
+            gfx, "float", round(4.6 + (pos % 3) * 0.45, 2), round(-0.23 - pos * 1.22, 2)
+        ),
+        f"translate({x} {y})",
+    )
+    label = txt(
+        x,
+        y + dy,
+        item["award"],
+        f,
+        col,
+        700,
+        a="middle",
+        spacing=-0.55 if not large else -1.1,
+        mx=mx,
+    )
+    for line, st in enumerate(item["lines"]):
+        if large:
+            bold = line == 0 or (line == 1 and item["lines"][0].startswith("Olympic"))
+            size = 29 if bold else 25
+            baseline = y + dy + 47 + line * 38
+        else:
+            bold = line == 0
+            size = (20.7 if m else 19.4) if bold else (19.1 if m else 17.8)
+            baseline = y + dy + 29 + line * (23.6 if m else 24)
+        label += txt(
+            x,
+            round(baseline, 1),
+            st,
+            size,
+            "#f5f5ff" if bold else "#bbc3e1",
+            700 if bold else 400,
+            a="middle",
+            spacing=-0.3 if bold else -0.1,
+            mx=mx,
+        )
+    return '<g class="prize">' + s + '<g class="caption">' + label + "</g></g>\n"
+
+
+def pages(profile):
+    """Keep each category together. Allow extra screens as the collection grows."""
+    plan = []
+    for k, key in enumerate(KEYS):
+        items = profile[key]
+        if not items:
+            raise ValueError(f"{key}: need at least one award")
+        for j, item in enumerate(items):
+            if item["icon"] not in ICONS or item["color"] not in palette:
+                raise ValueError(f"{key}[{j}]: unknown icon or color")
+            lines = item["lines"]
+            if not isinstance(lines, list) or not 1 <= len(lines) <= 4:
+                raise ValueError(f"{key}[{j}]: supply 1 to 4 caption lines")
+            for value in [item["year"], item["award"], *lines]:
+                if not isinstance(value, str) or not value.strip() or "\n" in value:
+                    raise ValueError(f"{key}[{j}]: expected non-empty single-line text")
+        for start in range(0, len(items), 8):
+            chunk = items[start : start + 8]
+            seconds = max(8, 6 + len(chunk))
+            plan.append((k, chunk, seconds))
+    return plan
+
+
+def style(plan):
+    total = sum(duration for _, _, duration in plan)
+    css = """
+    @keyframes bob {0%,100%{transform:translateY(-4px)}50%{transform:translateY(5px)}}
+    @keyframes turn {to{transform:rotate(360deg)}}
+    @keyframes glow {0%,100%{opacity:.24}50%{opacity:1}}
+    @keyframes float {0%,100%{transform:translateY(-5px)}50%{transform:translateY(5px)}}
+    .panel,.meter{animation-duration:TOTALs;animation-iteration-count:infinite}
+    .panel{opacity:0;animation-timing-function:cubic-bezier(.37,0,.2,1)}
+    .page0{opacity:1}
+    .meter{animation-timing-function:linear}
+    """.replace("TOTAL", str(total))
+    offset = 0
+    fade = round(0.495 * 100 / total, 5)
+    for i, (_, _, secs) in enumerate(plan):
+        until = round(secs * 100 / total, 5)
+        end = round((secs + 0.495) * 100 / total, 5)
+        delay = round(offset - 0.55 - (total if offset else 0), 2)
+        css += f"""
+    .page{i}{{animation-name:show{i};animation-delay:{delay}s}}
+    .page{i} .meter{{animation-name:fill{i};animation-delay:{delay}s}}
+    @keyframes show{i}{{
+      0%{{opacity:0;transform:translateY(11px)}}
+      {fade}%,{until}%{{opacity:1;transform:translateY(0)}}
+      {end}%,100%{{opacity:0;transform:translateY(-10px)}}
+    }}
+    @keyframes fill{i}{{0%{{transform:scaleX(0)}}{until}%,100%{{transform:scaleX(1)}}}}
+    """
+        offset += secs
+    return (
+        css
+        + "@media (prefers-reduced-motion:reduce){*{animation:none!important}.meter{opacity:0}}"
+    )
+
+
+def render(profile, plan, mobile):
+    w, h = (540, 1585) if mobile else (1000, 940)
+    defs, b = head(mobile, w, h, profile)
+    defs += materials()
+    title = escape(profile["name"]) + " · Tin học, Trí tuệ nhân tạo và Toán học"
+    desc = escape(
+        summary(profile)
+        + " "
+        + "; ".join(describe(item) for _, chunk, _ in plan for item in chunk)
+    )
+    for index, (k, items, _) in enumerate(plan):
+        panel = nav(k, mobile, w)
+        count = len(items)
+        if count == 2:
+            panel += (
+                rec(42, 960, w - 84, 1, "#c6c5ff", o=0.17)
+                if mobile
+                else path("M500 380V828", s="#b7b7ff", o=0.16)
+            )
+        if count > 3 and not mobile:
+            panel += rec(55, 624, w - 110, 1, "#c6c5ff", o=0.14)
+        panel += "".join(
+            badge(item, k, pos, mobile, count) for pos, item in enumerate(items)
+        )
+        b += f'\n<!-- {labels[k]} -->\n<g class="panel page{index}">\n{panel}</g>\n'
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="title desc">
+    <title id="title">{title}</title>
+    <desc id="desc">{desc}</desc>
+    <defs><clipPath id="edge">{rec(0, 0, w, h, "white", 23)}</clipPath>{defs}</defs>
+    <style>{style(plan)}</style>
+    <g clip-path="url(#edge)">{b}</g>
+</svg>
+"""
+    svg = "\n".join(line.rstrip() for line in svg.splitlines()) + "\n"
+    ET.fromstring(svg)
+    return svg
+
+
+def summary(data):
+    return f"{data['name']} · Codeforces {data['handle']} · {data['rank']} · Rating cao nhất {data['peak']}."
+
+
+def describe(item):
+    return " · ".join([item["year"], item["award"], *item["lines"]])
+
+
+START = "<!-- orbit:start -->"
+END = "<!-- orbit:end -->"
+
+
+def readme(data):
+    """Rebuild only our marked section, preserving anything the owner adds outside it."""
+    file = ROOT / "README.md"
+    previous = file.read_text(encoding="utf8") if file.exists() else ""
+    if previous and (
+        previous.count(START) != 1
+        or previous.count(END) != 1
+        or previous.index(END) < previous.index(START)
+    ):
+        raise ValueError("README.md: expected a single orbit:start / orbit:end block")
+    before = previous.partition(START)[0]
+    after = previous.partition(END)[2] if previous else "\n"
+    count = sum(len(data[key]) for key in KEYS)
+    alt = escape(summary(data))
+    block = f"""<picture>
+  <source media="(max-width: 650px)" srcset="./orbit/quy-dao-mobile.svg">
+  <img src="./orbit/quy-dao.svg" width="100%" alt="{alt}">
+</picture>
+
+<details>
+<summary>Xem đầy đủ {count} thành tích</summary>
+
+"""
+    for key, label in zip(
+        KEYS, ["Tin học và lập trình thi đấu", "Trí tuệ nhân tạo", "Toán học"]
+    ):
+        block += f"#### {label}\n\n"
+        for item in data[key]:
+            year, award = escape(item["year"]), escape(item["award"])
+            caption = escape(" · ".join(item["lines"]))
+            block += f"- **{year} · {award}** — {caption}\n"
+        block += "\n"
+    block += f"**Codeforces** · {escape(data['handle'])} · {escape(data['rank'])} · Rating cao nhất **{data['peak']}**.\n\n</details>"
+    return before + START + "\n" + block + "\n" + END + after
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check for stale output without modifying files",
+    )
+    args = parser.parse_args()
+    data = json.loads((HERE / "achievements.json").read_text(encoding="utf8"))
+    plan = pages(data)
+    results = {
+        HERE / "quy-dao.svg": render(data, plan, False),
+        HERE / "quy-dao-mobile.svg": render(data, plan, True),
+        ROOT / "README.md": readme(data),
+    }
+    for file, content in results.items():
+        if args.check:
+            if not file.exists() or file.read_text(encoding="utf8") != content:
+                raise SystemExit(f"Regenerate {file.name} with python orbit/build.py")
+        else:
+            file.write_bytes(content.encode("utf8"))
+    print(f"{len(plan)} pages, {sum(len(items) for _, items, _ in plan)} badges.")
+
+
+if __name__ == "__main__":
+    main()

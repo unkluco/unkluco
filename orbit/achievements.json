@@ -1,0 +1,141 @@
+{
+  "name": "Nguyễn Anh Kiệt",
+  "handle": "Kluco",
+  "rank": "Expert",
+  "peak": 1767,
+  "tin": [
+    {
+      "year": "2026",
+      "award": "Vô địch",
+      "lines": [
+        "Procon Việt Nam",
+        "Cùng Hoàng Vũ",
+        "IUH.Brainiac"
+      ],
+      "icon": "trophy",
+      "color": "gold"
+    },
+    {
+      "year": "2026",
+      "award": "Huy chương Bạc",
+      "lines": [
+        "ICPC Quốc gia",
+        "Hạng 24",
+        "IUH.TheEliteCoconut"
+      ],
+      "icon": "balloons",
+      "color": "silver"
+    },
+    {
+      "year": "2026",
+      "award": "Giải Khuyến khích",
+      "lines": [
+        "ICPC Asia Đà Nẵng",
+        "Bảng các đội Việt Nam",
+        "Hạng 63 chung cuộc",
+        "IUH.TheEliteCoconut"
+      ],
+      "icon": "bridge",
+      "color": "lilac"
+    },
+    {
+      "year": "2025",
+      "award": "Hạng 43",
+      "lines": [
+        "ICPC Asia TP.HCM",
+        "IUH.HyperParameter"
+      ],
+      "icon": "city",
+      "color": "azure"
+    },
+    {
+      "year": "2024",
+      "award": "Giải Nhất",
+      "lines": [
+        "Olympic Tin học",
+        "Sinh viên · Chuyên Tin",
+        "Giải cá nhân"
+      ],
+      "icon": "code",
+      "color": "gold"
+    },
+    {
+      "year": "2024",
+      "award": "Huy chương Bạc",
+      "lines": [
+        "ICPC miền Nam",
+        "IUH.Tripl3K"
+      ],
+      "icon": "compass",
+      "color": "silver"
+    },
+    {
+      "year": "2024",
+      "award": "Hạng 47",
+      "lines": [
+        "ICPC Asia Hà Nội",
+        "IUH.Tripl3K"
+      ],
+      "icon": "temple",
+      "color": "violet"
+    },
+    {
+      "year": "2023",
+      "award": "Hạng 275",
+      "lines": [
+        "ICPC Quốc gia",
+        "IUH.Tripl3K"
+      ],
+      "icon": "flag",
+      "color": "teal"
+    }
+  ],
+  "ai": [
+    {
+      "year": "2026",
+      "award": "Giải Nhì",
+      "lines": [
+        "Olympic AI Sinh viên",
+        "Toàn quốc",
+        "Hạng 9 chung kết",
+        "IUH.3KOneT"
+      ],
+      "icon": "atom",
+      "color": "cyan"
+    },
+    {
+      "year": "2026",
+      "award": "Giải Nhì",
+      "lines": [
+        "Olympic AI Sinh viên",
+        "Vòng miền Nam",
+        "IUH.3KOneT"
+      ],
+      "icon": "chip",
+      "color": "aqua"
+    }
+  ],
+  "toan": [
+    {
+      "year": "2025",
+      "award": "Giải Ba",
+      "lines": [
+        "Olympic Toán học",
+        "Sinh viên toàn quốc",
+        "Đại số · Bảng B"
+      ],
+      "icon": "algebra",
+      "color": "bronze"
+    },
+    {
+      "year": "2022–2023",
+      "award": "Giải Nhì",
+      "lines": [
+        "Toán học",
+        "Cấp TP.HCM"
+      ],
+      "icon": "geometry",
+      "color": "platinum"
+    }
+  ]
+}
