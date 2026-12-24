@@ -359,7 +359,7 @@ def emblem(item, pos):
     return s
 
 
-def head(m, w, h, profile):
+def head(m, w, h, profile, *, gallery=False, intro=False):
     hero_height = 532 if m else 440
     defs = grad("sky", ["080d20", "191537", "231642"], 'x2="1" y2=".05"')
     defs += grad("nebula", ["af74ff:.78", "7d5cf8:.4", "6d4fff:0"], "", True)
@@ -531,6 +531,10 @@ def head(m, w, h, profile):
             "#b7c3ff",
             rng.choice([0.22, 0.28, 0.39]),
         )
+    if gallery:
+        return defs, body
+    if intro:
+        return defs, art
     extra, scenes = bookends(profile, m, w, h)
     body += scenes
     body += group(
@@ -987,8 +991,9 @@ def scene_style(total, mobile):
     return css
 
 
-def style(plan, mobile):
-    total = INTRO_SECONDS + sum(duration for _, _, duration in plan) + OUTRO_SECONDS
+def style(plan, mobile, *, gallery=False):
+    intro, outro = (0, 0) if gallery else (INTRO_SECONDS, OUTRO_SECONDS)
+    total = intro + sum(duration for _, _, duration in plan) + outro
     css = """
     @keyframes bob {0%,100%{transform:translateY(-4px)}50%{transform:translateY(5px)}}
     @keyframes turn {to{transform:rotate(360deg)}}
@@ -999,8 +1004,9 @@ def style(plan, mobile):
     .page0{opacity:1}
     .meter{animation-timing-function:linear}
     """.replace("TOTAL", str(total))
-    css += scene_style(total, mobile)
-    offset = INTRO_SECONDS
+    if not gallery:
+        css += scene_style(total, mobile)
+    offset = intro
     fade = round(0.495 * 100 / total, 5)
     for i, (_, _, secs) in enumerate(plan):
         until = round(secs * 100 / total, 5)
@@ -1023,9 +1029,9 @@ def style(plan, mobile):
     )
 
 
-def render(profile, plan, mobile):
+def render(profile, plan, mobile, *, gallery=False):
     w, h = (540, 1585) if mobile else (1000, 940)
-    defs, b = head(mobile, w, h, profile)
+    defs, b = head(mobile, w, h, profile, gallery=gallery)
     defs += materials()
     title = escape(profile["name"]) + " · Tin học, Trí tuệ nhân tạo và Toán học"
     desc = escape(
@@ -1048,15 +1054,46 @@ def render(profile, plan, mobile):
             badge(item, k, pos, mobile, count) for pos, item in enumerate(items)
         )
         b += f'\n<!-- {labels[k]} -->\n<g class="panel page{index}">\n{panel}</g>\n'
-    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="title desc">
+    top = 276 if gallery else 0
+    h -= top
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 {top} {w} {h}" role="img" aria-labelledby="title desc">
     <title id="title">{title}</title>
     <desc id="desc">{desc}</desc>
-    <defs><clipPath id="edge">{rec(0, 0, w, h, "white", 23)}</clipPath>{defs}</defs>
-    <style>{style(plan, mobile)}</style>
+    <defs><clipPath id="edge">{rec(0, top, w, h, "white", 23)}</clipPath>{defs}</defs>
+    <style>{style(plan, mobile, gallery=gallery)}</style>
     <g clip-path="url(#edge)">{b}</g>
 </svg>
 """
     svg = "\n".join(line.rstrip() for line in svg.splitlines()) + "\n"
+    ET.fromstring(svg)
+    return svg
+
+
+def mobile_intro(profile):
+    """Dùng lại hành tinh và màu của ảnh gốc trong phần tương tác gọn."""
+    defs, planet = head(True, 540, 508, profile, intro=True)
+    space = rec(0, 0, 540, 508, "url(#sky)")
+    space += circ(276, 125, 288, "url(#nebula)", .73)
+    space += circ(54, 232, 262, "url(#ocean)", .60)
+    space += rec(0, 154, 540, 354, "url(#shade)")
+    rng = Random(42)
+    for _ in range(102):
+        space += circ(rng.randrange(540), rng.randrange(492),
+                      rng.choice([.4, .65, .9]), "#d0ddff", rng.uniform(.28, .74))
+    for x, y in [(60, 90), (143, 65), (380, 231), (461, 166), (89, 304)]:
+        space += star(x, y, .55, "#dddfff")
+    space += group(animated(planet, "bob", 8, -2), "translate(260 136) scale(.88)")
+    space += txt(270, 281, profile["intro"], 19, "#c6ceef", a="middle", mx=460)
+    space += txt(270, 337, profile["name"], 46, "#fbfbff", 700, a="middle", spacing=-1.5, mx=488)
+    space += txt(270, 386, profile["handle"].upper() + " / CODEFORCES", 19, "#a9e7ff", 700, mono, "middle", 1.5)
+    space += txt(270, 425, profile["rank"] + " · Rating cao nhất " + str(profile["peak"]), 20, "#dbd3ff", 600, a="middle", mx=410)
+    css = """@keyframes turn{to{transform:rotate(360deg)}}
+    @keyframes bob{0%,100%{transform:translateY(-3px)}50%{transform:translateY(3px)}}
+    @media(prefers-reduced-motion:reduce){*{animation:none!important}}"""
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="540" height="508" viewBox="0 0 540 508">
+    <title>{escape(summary(profile))}</title><defs>{defs}</defs><style>{css}</style>{space}
+</svg>
+"""
     ET.fromstring(svg)
     return svg
 
@@ -1070,8 +1107,9 @@ def describe(item):
 
 
 BASE = "https://raw.githubusercontent.com/unkluco/unkluco/main/orbit"
-# GitHub đo sơ đồ trước khi mở rộng iframe. Chọn bố cục theo loại con trỏ
-# để kích thước ảnh luôn khớp với khung mà Mermaid đã đo.
+# GitHub đo sơ đồ trước khi mở rộng iframe. Giữ kích thước khung ổn định.
+# Ở khung hẹp, chỉ hiển thị phần giới thiệu ở trên và để <picture> bên
+# dưới hiển thị các thành tích theo chiều dọc với chiều cao tự nhiên.
 CELLS = 50 * 47
 HOVER_CSS = """
 .orbit rect{fill:none!important;stroke:none!important}
@@ -1106,13 +1144,10 @@ HOVER_CSS = """
   clip-path:polygon(50% 0,58% 40%,100% 50%,58% 60%,50% 100%,42% 60%,0 50%,42% 40%)
 }
 @media (prefers-reduced-motion:reduce){.skyboard i::before{transition:none}}
-@media (pointer:coarse){
-  .orbit p::after{height:165px;content:"✦  Chạm để thắp sáng";font:22px/106px Arial,sans-serif;text-align:left;padding-left:30px}
-  .skyboard{
-    width:540px;height:1585px;
-    background-image:url(BASE/quy-dao-mobile.svg);
-    grid-template-columns:repeat(25,1fr);grid-template-rows:repeat(94,1fr)
-  }
+@media (max-width:690px){
+  .skyboard{background-image:url(BASE/mo-dau.svg)}
+  .orbit p::after{content:none}
+  .orbit p{height:1048px}
 }
 """
 
@@ -1159,7 +1194,12 @@ def readme(data, plain=False):
   <source media="(max-width: 650px)" srcset="./orbit/quy-dao-mobile.svg">
   <img src="./orbit/quy-dao.svg" width="100%" alt="{alt}">
 </picture>"""
-    visual = picture if plain else diagram(data)
+    visual = picture if plain else diagram(data) + f'''
+
+<picture>
+  <source media="(min-width: 1151px)" srcset="./orbit/divider.svg">
+  <img src="./orbit/thanh-tich-doc.svg" width="100%" alt="Thành tích Tin học, Trí tuệ nhân tạo và Toán học của {escape(data['name'])}">
+</picture>'''
     block = f"""{visual}
 
 <details>
@@ -1196,6 +1236,9 @@ def main():
     results = {
         HERE / "quy-dao.svg": render(data, plan, False),
         HERE / "quy-dao-mobile.svg": render(data, plan, True),
+        HERE / "thanh-tich-doc.svg": render(data, plan, True, gallery=True),
+        HERE / "mo-dau.svg": mobile_intro(data),
+        HERE / "divider.svg": '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="2" viewBox="0 0 1000 2"><path d="M300 1h400" stroke="#8488b9" opacity=".26"/></svg>\n',
         ROOT / "README.md": readme(data, plain=args.plain),
     }
     for file, content in results.items():
