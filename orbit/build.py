@@ -1077,6 +1077,13 @@ HOVER_CSS = """
 .orbit rect{fill:none!important;stroke:none!important}
 .orbit .nodeLabel,.orbit p{display:block;margin:0!important;padding:0!important;line-height:0}
 .orbit foreignObject div{max-width:none!important}
+.orbit p{background:#0c0b22;border-radius:23px;overflow:hidden}
+.orbit p::after{
+  content:"✦  Rê chuột để thắp sáng từng vùng";
+  display:block;height:108px;text-align:center;
+  font:20px/78px Arial,sans-serif;color:#c1c5e5;
+  background:linear-gradient(90deg,transparent,#777cb577,transparent) center top/68% 1px no-repeat
+}
 .skyboard{
   display:grid;position:relative;isolation:isolate;overflow:hidden;
   width:1000px;height:940px;border-radius:23px;
@@ -1100,6 +1107,7 @@ HOVER_CSS = """
 }
 @media (prefers-reduced-motion:reduce){.skyboard i::before{transition:none}}
 @media (pointer:coarse){
+  .orbit p::after{height:165px;content:"✦  Chạm để thắp sáng";font:22px/106px Arial,sans-serif;text-align:left;padding-left:30px}
   .skyboard{
     width:540px;height:1585px;
     background-image:url(BASE/quy-dao-mobile.svg);
