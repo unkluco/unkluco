@@ -1112,6 +1112,9 @@ BASE = "https://raw.githubusercontent.com/unkluco/unkluco/main/orbit"
 # dưới hiển thị các thành tích theo chiều dọc với chiều cao tự nhiên.
 CELLS = 50 * 47
 HOVER_CSS = """
+@media (min-height:160px) and (min-aspect-ratio:96/100){
+  .root{transform-box:fill-box;transform-origin:50% 0;scale:min(1,tan(atan2(96.26vh,100vw)))}
+}
 .orbit rect{fill:none!important;stroke:none!important}
 .orbit .nodeLabel,.orbit p{display:block;margin:0!important;padding:0!important;line-height:0}
 .orbit foreignObject div{max-width:none!important}
@@ -1144,7 +1147,7 @@ HOVER_CSS = """
   clip-path:polygon(50% 0,58% 40%,100% 50%,58% 60%,50% 100%,42% 60%,0 50%,42% 40%)
 }
 @media (prefers-reduced-motion:reduce){.skyboard i::before{transition:none}}
-@media (max-width:690px){
+@media (max-width:700px){
   .skyboard{background-image:url(BASE/mo-dau.svg)}
   .orbit p::after{content:none}
   .orbit p{height:1048px}
