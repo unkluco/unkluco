@@ -3,6 +3,7 @@
 import argparse
 from html import escape
 import json
+import re
 from math import pi, sin, cos, ceil
 from pathlib import Path
 from random import Random
@@ -1068,11 +1069,71 @@ def describe(item):
     return " · ".join([item["year"], item["award"], *item["lines"]])
 
 
+BASE = "https://raw.githubusercontent.com/unkluco/unkluco/main/orbit"
+# GitHub đo sơ đồ trước khi mở rộng iframe. Chọn bố cục theo loại con trỏ
+# để kích thước ảnh luôn khớp với khung mà Mermaid đã đo.
+CELLS = 50 * 47
+HOVER_CSS = """
+.orbit rect{fill:none!important;stroke:none!important}
+.orbit .nodeLabel,.orbit p{display:block;margin:0!important;padding:0!important;line-height:0}
+.orbit foreignObject div{max-width:none!important}
+.skyboard{
+  display:grid;position:relative;isolation:isolate;overflow:hidden;
+  width:1000px;height:940px;border-radius:23px;
+  background:#0c0b22 url(BASE/quy-dao.svg) center/100% 100% no-repeat;
+  grid-template-columns:repeat(50,1fr);grid-template-rows:repeat(47,1fr)
+}
+.skyboard i{display:block;position:relative;margin:0;padding:0}
+.skyboard i::before,.skyboard i:hover::after{
+  content:"";position:absolute;pointer-events:none;
+  top:50%;left:50%;transform:translate(-50%,-50%)
+}
+.skyboard i::before{
+  width:300px;height:300px;display:none;opacity:0;
+  background:radial-gradient(circle,#ffffffed 0%,#c5f3ff9c 2%,#97eaff60 9%,#9388ff42 29%,#a27aff24 44%,transparent 69%);
+  mix-blend-mode:screen;transition:opacity .11s ease-out,display .11s allow-discrete
+}
+.skyboard i:hover::before{display:block;opacity:1;transition:none}
+.skyboard i:hover::after{
+  display:block;width:26px;height:26px;background:white;
+  clip-path:polygon(50% 0,58% 40%,100% 50%,58% 60%,50% 100%,42% 60%,0 50%,42% 40%)
+}
+@media (prefers-reduced-motion:reduce){.skyboard i::before{transition:none}}
+@media (pointer:coarse){
+  .skyboard{
+    width:540px;height:1585px;
+    background-image:url(BASE/quy-dao-mobile.svg);
+    grid-template-columns:repeat(25,1fr);grid-template-rows:repeat(94,1fr)
+  }
+}
+"""
+
+
+def diagram(data):
+    style = re.sub(r"\s*\n\s*", "", HOVER_CSS.replace("BASE", BASE))
+    config = {
+        "theme": "base",
+        "flowchart": {"htmlLabels": True, "padding": 0, "diagramPadding": 0, "wrappingWidth": 1000},
+        "themeCSS": style
+    }
+    init = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
+    label = "<span class='skyboard'>" + "<i></i>" * CELLS + "</span>"
+    code = (
+        "%%{init: " + init + "}%%\nflowchart TD\n"
+        f"  accTitle: Quỹ đạo thành tích của {data['name']}\n"
+        "  accDescr: Rê chuột để thắp sáng từng vùng. Danh sách thành tích nằm bên dưới.\n"
+        '  K["' + label + '"]:::orbit'
+    )
+    if len(code) > 49000:
+        raise ValueError("Mermaid source too long")
+    return "```mermaid\n" + code + "\n```"
+
+
 START = "<!-- orbit:start -->"
 END = "<!-- orbit:end -->"
 
 
-def readme(data):
+def readme(data, plain=False):
     """Rebuild only our marked section, preserving anything the owner adds outside it."""
     file = ROOT / "README.md"
     previous = file.read_text(encoding="utf8") if file.exists() else ""
@@ -1086,10 +1147,12 @@ def readme(data):
     after = previous.partition(END)[2] if previous else "\n"
     count = sum(len(data[key]) for key in KEYS)
     alt = escape(summary(data))
-    block = f"""<picture>
+    picture = f"""<picture>
   <source media="(max-width: 650px)" srcset="./orbit/quy-dao-mobile.svg">
   <img src="./orbit/quy-dao.svg" width="100%" alt="{alt}">
-</picture>
+</picture>"""
+    visual = picture if plain else diagram(data)
+    block = f"""{visual}
 
 <details>
 <summary>Xem đầy đủ {count} thành tích</summary>
@@ -1115,13 +1178,17 @@ def main():
         action="store_true",
         help="Check for stale output without modifying files",
     )
+    parser.add_argument(
+        "--plain", action="store_true",
+        help="Keep the original picture markup instead of the interactive Mermaid view",
+    )
     args = parser.parse_args()
     data = json.loads((HERE / "achievements.json").read_text(encoding="utf8"))
     plan = pages(data)
     results = {
         HERE / "quy-dao.svg": render(data, plan, False),
         HERE / "quy-dao-mobile.svg": render(data, plan, True),
-        ROOT / "README.md": readme(data),
+        ROOT / "README.md": readme(data, plain=args.plain),
     }
     for file, content in results.items():
         if args.check:
